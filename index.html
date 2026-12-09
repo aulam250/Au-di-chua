@@ -5063,7 +5063,7 @@ function endActivity() {
   for (const c of Cats.list) if (c.state === 'pet') { c.state = 'sit'; c.timer = rand(3, 6); }
   if (World.bowl) World.bowl.visible = false;
   if (Monks.photo) { Monks.photo.busy = false; Monks.photo.lean = 0; Monks.photo.pose = 'idle'; }
-  if (Monks.seer) { Monks.seer.busy = false; Monks.seer.shakeT = 0; } if (Monks.ongdo) { Monks.ongdo.busy = false; Monks.ongdo.shakeT = 0; } if (World.odPaper) World.odPaper.visible = false; World.coins?.forEach(c => { c.visible = false; });
+  if (Monks.seer) { Monks.seer.busy = false; Monks.seer.shakeT = 0; } if (Monks.ongdo) { Monks.ongdo.busy = false; Monks.ongdo.shakeT = 0; } if (World.odPaper) World.odPaper.visible = false; kiteStop(); if (SUR2.coin) SUR2.coin.visible = false; World.coins?.forEach(c => { c.visible = false; });
   if (Game.seatK >= 0) { Guests.slotUsed[Game.seatK] = false; Game.seatK = -1; }
   endTalk(); if (Palace.npcs.length) xkDismiss(); Player.yOv = null; Game.famPose = null; Game.famBack = 0; if (Player.lookOv) { Player.lookOv = null; rebuildPlayerKeepPose(); }
 }
@@ -6038,6 +6038,339 @@ function surBookHtml() {
   return `<h3>Dấu mộc hành hương · ${n}/${SUR_STAMPS.length}</h3><div class="stamps">${cells}</div>${fin}${S.leaves.length || S.bells ? `<p class="small">${[S.leaves.length ? `Lá bồ đề vàng: ${S.leaves.length}/9` : '', S.bells ? `Tiếng chuông đã thỉnh: ${S.bells}` : ''].filter(Boolean).join(' · ')}</p>` : ''}${chu}`;
 }
 
+/* ===== BẤT NGỜ ĐỢT 2: lịch âm, sinh nhật, lữ hành, thiền sâu, bồ câu, múa lân, mưa bóng mây, trốn tìm, thả diều, ném xu ===== */
+SUR_STAMPS.push(
+  { id: 'ram', e: '🌕', n: 'Ngày rằm, mùng một', hint: 'Có những ngày đặc biệt theo lịch âm.' },
+  { id: 'sinhnhat', e: '🎂', n: 'Sinh nhật ở chùa', hint: 'Chùa nhớ ngày bạn chào đời, nếu bạn từng kể ở Đình Lá Số.' },
+  { id: 'lutanh', e: '🧭', n: 'Người lữ hành', hint: 'Đặt chân tới mọi miền của chùa.' },
+  { id: 'thien', e: '🧘', n: 'Thiền định sâu', hint: 'Ngồi yên thật lâu…' },
+  { id: 'bocau', e: '🕊️', n: 'Bạn của bồ câu', hint: 'Sân chùa có những vị khách có cánh.' },
+  { id: 'lan', e: '🦁', n: 'Múa lân đầu xuân', hint: 'Đôi khi có tiếng trống vọng vào từ ngoài cổng.' },
+  { id: 'cauvong', e: '🌈', n: 'Cầu vồng sau mưa', hint: 'Mưa bóng mây rồi sẽ tạnh.' },
+  { id: 'tromtim', e: '🙈', n: 'Trốn tìm với chú tiểu', hint: 'Chú tiểu nhỏ rất ham chơi.' },
+  { id: 'dieu', e: '🪁', n: 'Diều sáo đồng quê', hint: 'Đồng lúa trước cổng lộng gió.' },
+  { id: 'xu', e: '🪙', n: 'Trúng bát may mắn', hint: 'Giữa ao phóng sinh có một chiếc bát đá.' },
+);
+const SUR2 = { lunar: null, started: false, startT: 0, bdayDone: false, travT: 1, medT: 0, aura: null, birds: [], birdT: 0, gatherT: 0, lionT: rand(260, 420), rainT: rand(240, 480), hideT: rand(200, 380) };
+
+/* ----- Âm lịch Việt Nam (thuật toán Hồ Ngọc Đức, múi giờ +7) ----- */
+function jdFromDate(dd, mm, yy) { const a = Math.floor((14 - mm) / 12), y = yy + 4800 - a, m = mm + 12 * a - 3; let jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045; if (jd < 2299161) jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083; return jd; }
+function newMoonJd(k) {
+  const t = k / 1236.85, t2 = t * t, t3 = t2 * t, dr = Math.PI / 180, S = Math.sin;
+  let jd1 = 2415020.75933 + 29.53058868 * k + .0001178 * t2 - .000000155 * t3; jd1 += .00033 * S((166.56 + 132.87 * t - .009173 * t2) * dr);
+  const M = 359.2242 + 29.10535608 * k - .0000333 * t2 - .00000347 * t3, Mp = 306.0253 + 385.81691806 * k + .0107306 * t2 + .00001236 * t3, F = 21.2964 + 390.67050646 * k - .0016528 * t2 - .00000239 * t3;
+  const c1 = (.1734 - .000393 * t) * S(M * dr) + .0021 * S(2 * dr * M) - .4068 * S(Mp * dr) + .0161 * S(dr * 2 * Mp) - .0004 * S(dr * 3 * Mp) + .0104 * S(dr * 2 * F) - .0051 * S(dr * (M + Mp)) - .0074 * S(dr * (M - Mp)) + .0004 * S(dr * (2 * F + M)) - .0004 * S(dr * (2 * F - M)) - .0006 * S(dr * (2 * F + Mp)) + .001 * S(dr * (2 * F - Mp)) + .0005 * S(dr * (2 * Mp + M));
+  const dt = t < -11 ? .001 + .000839 * t + .0002261 * t2 - .00000845 * t3 - .000000081 * t * t3 : -.000278 + .000265 * t + .000262 * t2;
+  return jd1 + c1 - dt;
+}
+const getNewMoonDay = (k, tz) => Math.floor(newMoonJd(k) + .5 + tz / 24);
+function sunLongAt(jdn) { const t = (jdn - 2451545) / 36525, t2 = t * t, dr = Math.PI / 180, M = 357.5291 + 35999.0503 * t - .0001559 * t2 - .00000048 * t * t2, L0 = 280.46645 + 36000.76983 * t + .0003032 * t2; const DL = (1.9146 - .004817 * t - .000014 * t2) * Math.sin(dr * M) + (.019993 - .000101 * t) * Math.sin(dr * 2 * M) + .00029 * Math.sin(dr * 3 * M); let L = (L0 + DL) * dr; L -= Math.PI * 2 * Math.floor(L / (Math.PI * 2)); return L; }
+const getSunLong = (d, tz) => Math.floor(sunLongAt(d - .5 - tz / 24) / Math.PI * 6);
+function getLunarMonth11(yy, tz) { const k = Math.floor((jdFromDate(31, 12, yy) - 2415021) / 29.530588853); let nm = getNewMoonDay(k, tz); if (getSunLong(nm, tz) >= 9) nm = getNewMoonDay(k - 1, tz); return nm; }
+function getLeapMonthOffset(a11, tz) { const k = Math.floor((a11 - 2415021.076998695) / 29.530588853 + .5); let last, i = 1, arc = getSunLong(getNewMoonDay(k + i, tz), tz); do { last = arc; i++; arc = getSunLong(getNewMoonDay(k + i, tz), tz); } while (arc !== last && i < 14); return i - 1; }
+function solar2Lunar(dd, mm, yy, tz = 7) {
+  const dn = jdFromDate(dd, mm, yy), k = Math.floor((dn - 2415021.076998695) / 29.530588853);
+  let ms = getNewMoonDay(k + 1, tz); if (ms > dn) ms = getNewMoonDay(k, tz);
+  let a11 = getLunarMonth11(yy, tz), b11 = a11, ly; if (a11 >= ms) { ly = yy; a11 = getLunarMonth11(yy - 1, tz); } else { ly = yy + 1; b11 = getLunarMonth11(yy + 1, tz); }
+  const d = dn - ms + 1, diff = Math.floor((ms - a11) / 29); let leap = 0, m = diff + 11;
+  if (b11 - a11 > 365) { const lm = getLeapMonthOffset(a11, tz); if (diff >= lm) { m = diff + 10; if (diff === lm) leap = 1; } }
+  if (m > 12) m -= 12; if (m >= 11 && diff < 4) ly -= 1; return { d, m, y: ly, leap };
+}
+function vnToday() { const n = new Date(Date.now() + 7 * 3600e3); return { d: n.getUTCDate(), m: n.getUTCMonth() + 1, y: n.getUTCFullYear() }; }
+
+/* ----- Âm thanh ----- */
+function sfxGiggle(vol = .18) { // tiếng cười khúc khích trẻ con: cao, nhanh
+  const c = Snd.ctx; if (!c) return; const t0 = c.currentTime, bus = c.createGain(); bus.gain.value = vol; bus.connect(Snd.master);
+  for (let i = 0; i < 5; i++) {
+    const s = t0 + i * .11, f0 = rand(380, 430) * (1.1 - i * .04), o = c.createOscillator(), e = c.createGain(), b = c.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.08, s); o.frequency.exponentialRampToValueAtTime(f0 * .88, s + .09); b.type = 'bandpass'; b.frequency.value = 1500; b.Q.value = 3;
+    e.gain.setValueAtTime(0, s); e.gain.linearRampToValueAtTime(1, s + .015); e.gain.exponentialRampToValueAtTime(.001, s + .1); o.connect(b); b.connect(e); e.connect(bus); o.start(s); o.stop(s + .11);
+  }
+}
+function sfxTune(notes, vol = .1) { // giai điệu sáo trúc đơn giản: [tần số, nhịp]
+  const c = Snd.ctx; if (!c) return; let t = c.currentTime + .05;
+  for (const [f, d] of notes) {
+    if (f) { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2; const g2 = c.createGain(); g2.gain.value = .15; o2.connect(g2); g2.connect(g);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .04); g.gain.setValueAtTime(vol * .8, t + d * .32); g.gain.exponentialRampToValueAtTime(.001, t + d * .4); o.connect(g); g.connect(Snd.master); const w = c.createGain(); w.gain.value = .35; g.connect(w); w.connect(Snd.rev); o.start(t); o2.start(t); o.stop(t + d * .42); o2.stop(t + d * .42); }
+    t += d * .4;
+  }
+}
+const HPBD = [[392, 1], [392, 1], [440, 2], [392, 2], [523, 2], [494, 4], [392, 1], [392, 1], [440, 2], [392, 2], [587, 2], [523, 4], [392, 1], [392, 1], [784, 2], [659, 2], [523, 2], [494, 2], [440, 4], [698, 1], [698, 1], [659, 2], [523, 2], [587, 2], [523, 4]];
+
+/* ----- Bồ câu sân chùa ----- */
+const BIRD_HOME = { x: 3, z: 19, r: 6 };
+function buildBirds() {
+  const bm = lamb('#9aa0aa'), hm = lamb('#6f7f86'), wm = new THREE.MeshLambertMaterial({ color: '#b9bec6', side: THREE.DoubleSide }), km = lamb('#e08a5a');
+  const bg = new THREE.SphereGeometry(.13, 8, 6); bg.scale(1, .85, 1.5); const hg = new THREE.SphereGeometry(.075, 8, 6), kg = new THREE.ConeGeometry(.025, .06, 5); kg.rotateX(Math.PI / 2);
+  const wg = new THREE.PlaneGeometry(.26, .16); wg.translate(.13, 0, 0); wg.rotateX(-Math.PI / 2);
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Group(), b = new THREE.Mesh(bg, bm), h = new THREE.Mesh(hg, hm), k = new THREE.Mesh(kg, km), L = new THREE.Mesh(wg, wm), R = new THREE.Mesh(wg, wm);
+    b.position.y = .14; h.position.set(0, .26, .17); k.position.set(0, .25, .25); L.position.set(.06, .19, 0); R.position.set(-.06, .19, 0); R.scale.x = -1; g.add(b, h, k, L, R); g.castShadow = false; scene.add(g);
+    const a = rand(0, 6.28), r = rand(0, BIRD_HOME.r);
+    SUR2.birds.push({ g, h, L, R, x: BIRD_HOME.x + Math.cos(a) * r, z: BIRD_HOME.z + Math.sin(a) * r, y: 0, ry: rand(0, 6.28), st: 'peck', t: rand(0, 3), tx: 0, tz: 0, ty: 0, ph: rand(0, 6) });
+  }
+}
+function updateBirds(dt, t, night) {
+  const P = Player, sp = Math.hypot(P.vx || 0, P.vz || 0), show = night < .55; let near = 0;
+  for (const b of SUR2.birds) {
+    b.g.visible = show; if (!show) continue;
+    const d = Math.hypot(P.x - b.x, P.z - b.z);
+    if (b.st !== 'fly' && d < 2.3 && sp > 2.5) { b.st = 'fly'; b.t = rand(5, 9); const a = rand(0, 6.28); b.tx = BIRD_HOME.x + Math.cos(a) * 14; b.tz = BIRD_HOME.z + Math.sin(a) * 14; b.ty = rand(6, 10); if (Math.random() < .3) Snd.click?.(.05, 900); }
+    if (b.st === 'fly') {
+      b.t -= dt; const dx = b.tx - b.x, dy = b.ty - b.y, dz = b.tz - b.z, dd = Math.hypot(dx, dy, dz) || 1, v = 6 * dt / dd;
+      b.x += dx * Math.min(1, v); b.y += dy * Math.min(1, v); b.z += dz * Math.min(1, v); b.ry = Math.atan2(dx, dz);
+      if (dd < 1) { if (b.t > 0) { const a = rand(0, 6.28); b.tx = BIRD_HOME.x + Math.cos(a) * rand(8, 16); b.tz = BIRD_HOME.z + Math.sin(a) * rand(8, 16); b.ty = rand(5, 10); } else { const a = rand(0, 6.28), r = rand(0, BIRD_HOME.r); b.tx = BIRD_HOME.x + Math.cos(a) * r; b.tz = BIRD_HOME.z + Math.sin(a) * r; b.ty = 0; if (b.y < .3) { b.st = 'peck'; b.y = 0; } } }
+      const fl = Math.sin(t * 26 + b.ph) * .9; b.L.rotation.z = fl; b.R.rotation.z = -fl;
+    } else {
+      b.L.rotation.z = damp(b.L.rotation.z, 0, 8, dt); b.R.rotation.z = damp(b.R.rotation.z, 0, 8, dt);
+      b.t -= dt;
+      if (b.st === 'come') { const ang = Math.atan2(b.x - P.x, b.z - P.z), tx = P.x + Math.sin(ang) * 1.1, tz = P.z + Math.cos(ang) * 1.1, dx = tx - b.x, dz = tz - b.z, dd = Math.hypot(dx, dz); if (dd > .1) { b.x += dx / dd * Math.min(dd, 1.2 * dt); b.z += dz / dd * Math.min(dd, 1.2 * dt); b.ry = Math.atan2(dx, dz); } else b.ry = dampAngle(b.ry, Math.atan2(P.x - b.x, P.z - b.z), 4, dt); }
+      else if (b.t <= 0) { b.t = rand(.8, 3); const a = b.ry + rand(-1.2, 1.2); let nx = b.x + Math.sin(a) * .5, nz = b.z + Math.cos(a) * .5; if (Math.hypot(nx - BIRD_HOME.x, nz - BIRD_HOME.z) > BIRD_HOME.r) { nx = b.x; nz = b.z; b.ry += Math.PI; } else { b.ry = a; b.x = nx; b.z = nz; } }
+      b.h.position.y = .26 - Math.max(0, Math.sin(t * 6 + b.ph)) * .08; // mổ thóc
+      b.y = groundY(b.x, b.z) + (b.st === 'come' ? Math.abs(Math.sin(t * 8 + b.ph)) * .03 : 0);
+      if (d < 4) near++;
+    }
+    b.g.position.set(b.x, b.y, b.z); b.g.rotation.y = b.ry;
+  }
+  // Đứng yên giữa bầy chim đủ lâu thì chúng sà lại quanh chân
+  if (show && !Game.busy && sp < .2 && Math.hypot(P.x - BIRD_HOME.x, P.z - BIRD_HOME.z) < BIRD_HOME.r + 2) SUR2.gatherT += dt; else { if (SUR2.gatherT > 6) SUR2.birds.forEach(b => { if (b.st === 'come') b.st = 'peck'; }); SUR2.gatherT = 0; }
+  if (SUR2.gatherT > 5 && SUR2.gatherT - dt <= 5) { SUR2.birds.forEach(b => { if (b.st === 'peck') b.st = 'come'; }); setTimeout(() => { if (SUR2.gatherT > 6) { if (surStamp('bocau')) toast('🕊️ Bầy bồ câu sà xuống quanh chân bạn, gù gù đòi thóc. Đứng yên là chúng tin bạn đấy!', 5200); else toast('🕊️ Bồ câu lại sà xuống quanh chân bạn.', 2600); } }, 2500); }
+}
+
+/* ----- Lữ hành, thiền sâu, ngày đặc biệt ----- */
+function updateTravel(dt) {
+  SUR2.travT -= dt; if (SUR2.travT > 0) return; SUR2.travT = 1;
+  const S = surData(); S.places = Array.isArray(S.places) ? S.places : []; const P = Player; let added = false;
+  for (const p of PLACES) if (!S.places.includes(p[0]) && Math.hypot(P.x - p[1], P.z - p[2]) < 10) { S.places.push(p[0]); added = true; }
+  if (!added) return; Store.save(); const n = S.places.length;
+  if (n === 5) toast(`🧭 Bạn đã đặt chân tới 5 nơi trong chùa. Đi hết ${PLACES.length} nơi xem có gì chờ bạn…`, 5200);
+  if (n === PLACES.length) { surPetals(18); toast(`🧭 Bạn đã đi khắp ${n} nơi của chùa. Đúng là người lữ hành chăm chỉ!`, 6000); surStamp('lutanh'); }
+}
+function updateMed(dt, t) {
+  const P = Player;
+  if (P.pose === 'meditate' && Game.busy) SUR2.medT += dt; else SUR2.medT = 0;
+  const A = SUR2.aura; if (!A) return;
+  if (SUR2.medT > 40) {
+    if (!A.visible) { A.visible = true; A.k = 0; caption('Tâm lặng như mặt hồ… một vầng sáng dịu toả quanh bạn.', 6000); zenBell(.3, 523); setTimeout(() => surStamp('thien'), 1500); }
+    A.k = Math.min(1, A.k + dt / 3); A.position.set(P.x, P.y + .75, P.z); const s = (3.4 + Math.sin(t * 1.3) * .3) * A.k; A.scale.set(s, s, 1); A.material.opacity = A.k;
+  } else if (A.visible) { A.k -= dt / .8; A.material.opacity = Math.max(0, .75 * A.k); if (A.k <= 0) A.visible = false; }
+}
+function checkSpecialDays() {
+  const td = vnToday(), L = SUR2.lunar = solar2Lunar(td.d, td.m, td.y); const name = Store.data.name || 'bạn';
+  if (L.d === 1 || L.d === 15) {
+    SUR2.lionT = rand(50, 90);
+    setTimeout(() => { toast(`🌕 Hôm nay là ${L.d === 1 ? 'mùng một' : 'ngày rằm'} tháng ${L.m}${L.leap ? ' nhuận' : ''} âm lịch. Chùa đông vui hơn mọi ngày…`, 6500); surStamp('ram'); }, 9000);
+  } else if (L.m === 1 && L.d <= 10) SUR2.lionT = rand(40, 70);
+  const b = Store.data.tuvi && /^\d{4}-(\d{2})-(\d{2})$/.exec(Store.data.tuvi.d || '');
+  if (b && +b[1] === td.m && +b[2] === td.d) setTimeout(() => {
+    if (!Game.started) return; surPetals(30); sfxTune(HPBD, .09); caption(`🎂 Chúc mừng sinh nhật ${name}! Cả chùa chúc bạn tuổi mới bình an, vui khoẻ.`, 8000);
+    Family.list.forEach((f, i) => setTimeout(() => { if (f) say(f, pick(['Chúc mừng sinh nhật!', 'Sinh nhật vui vẻ nha!', 'Tuổi mới thật nhiều niềm vui!'])); }, 800 + i * 900));
+    if (Monks.abbot) setTimeout(() => say(Monks.abbot, 'A Di Đà Phật, chúc con tuổi mới an lành.'), 2600);
+    surStamp('sinhnhat');
+  }, 15000);
+}
+
+/* ----- Múa lân: đoàn lân từ cổng vào sân, trống tùng tùng cắc, dừng hai chỗ để chồm lên múa ----- */
+const LION_ROUTE = [[0, 50], [0, 36], [4, 25], [3, 14], [-4, 14], [-5, 24], [-2, 34], [0, 50]];
+function sfxDrum(kind, vol) {
+  const c = Snd.ctx; if (!c || vol < .01) return; const t = c.currentTime;
+  if (kind === 't') { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(52, t + .3); g.gain.setValueAtTime(vol * .9, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g); g.connect(Snd.master); o.start(t); o.stop(t + .42); }
+  const n = Snd.noiseSrc(), f = c.createBiquadFilter(), g = c.createGain();
+  if (kind === 'c') { f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 2; g.gain.setValueAtTime(vol * .5, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); }
+  else if (kind === 'x') { f.type = 'highpass'; f.frequency.value = 5000; g.gain.setValueAtTime(vol * .22, t); g.gain.exponentialRampToValueAtTime(.001, t + .7); }
+  else { f.type = 'lowpass'; f.frequency.value = 300; g.gain.setValueAtTime(vol * .5, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); }
+  n.connect(f); f.connect(g); g.connect(Snd.master); n.start(t); n.stop(t + .75);
+}
+const LION_BEAT = 'x.t.t.c.t.ttc.c.'; // x: chũm choẹ, t: trống, c: gõ tang trống
+function buildLion() {
+  const L = SUR2.lion = { g: new THREE.Group(), on: false, x: 0, z: 50, ry: Math.PI, i: 1, beat: 0, beatT: 0, pause: 0, danced: 0, met: false };
+  const red = lamb('#c8281e'), gold = lamb('#e9b44c'), white = lamb('#fbf3e2'), black = lamb('#151010'), pants = lamb('#e9b44c'), green = lamb('#2f8f5a');
+  const head = L.head = new THREE.Group(), body = L.body = new THREE.Group();
+  const add = (grp, geo, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const ms = new THREE.Mesh(geo, m); ms.position.set(x, y, z); ms.scale.set(sx, sy, sz); ms.castShadow = true; grp.add(ms); return ms; };
+  const bx = new THREE.BoxGeometry(1, 1, 1), sp = new THREE.SphereGeometry(.5, 12, 10);
+  add(head, sp, red, 0, 0, 0, .95, .8, .9); add(head, bx, gold, 0, -.22, .32, .7, .12, .3); L.jaw = add(head, bx, red, 0, -.36, .25, .66, .1, .42);
+  for (const s of [-1, 1]) { add(head, sp, white, s * .2, .16, .38, .22, .22, .16); add(head, sp, black, s * .2, .17, .45, .1, .1, .06); add(head, sp, white, s * .4, .3, .05, .16, .3, .16); } // mắt, tai
+  add(head, sp, green, 0, .42, .2, .16, .16, .16); add(head, new THREE.CylinderGeometry(.5, .5, .06, 16, 1, true), gold, 0, .3, -.05, 1, 1, 1); // sừng, viền lông
+  for (let i = 0; i < 7; i++) add(head, sp, white, Math.sin(i / 6 * Math.PI - Math.PI / 2) * .45, -.05 + Math.cos(i / 6 * Math.PI - Math.PI / 2) * .32, -.1, .14, .14, .14); // bờm trắng
+  head.position.set(0, 1.25, .9); L.g.add(head);
+  add(body, bx, red, 0, 1.05, -.5, .85, .55, 2.1); for (let i = 0; i < 4; i++) add(body, bx, gold, 0, 1.34, .3 - i * .5, .9, .06, .1);
+  add(body, sp, gold, 0, 1.1, -1.65, .3, .3, .3); L.g.add(body); // đuôi
+  L.legs = [[.22, .55], [-.22, .55], [.22, -1.2], [-.22, -1.2]].map(([x, z]) => { const l = add(L.g, new THREE.CylinderGeometry(.08, .07, .8, 6), pants, x, .4, z); return l; });
+  L.g.visible = false; L.g.scale.setScalar(1.35); scene.add(L.g);
+}
+function startLion() { const L = SUR2.lion; if (L.on) return; Object.assign(L, { on: true, x: 0, z: 50, i: 1, pause: 0, danced: 0, met: false, t: 0 }); L.g.visible = true; toast('🥁 Có tiếng trống tùng tùng ngoài cổng chùa…', 4500); }
+function updateLion(dt, t) {
+  const L = SUR2.lion; if (!L) return;
+  SUR2.lionT -= dt; if (!L.on && SUR2.lionT <= 0 && !Game.busy) { startLion(); SUR2.lionT = rand(600, 900); }
+  if (!L.on) return; L.t += dt; const P = Player, d = Math.hypot(P.x - L.x, P.z - L.z), vol = Math.min(.9, 7 / (6 + d));
+  L.beatT -= dt; if (L.beatT <= 0) { L.beatT = L.pause > 0 ? .18 : .24; const k = LION_BEAT[L.beat++ % LION_BEAT.length]; if (k !== '.') sfxDrum(k, vol); }
+  let rear = 0;
+  if (L.pause > 0) { L.pause -= dt; rear = Math.max(0, Math.sin((2.2 - L.pause) * 2.6)); L.ry += Math.sin(t * 2) * dt * 1.2; }
+  else {
+    const [tx, tz] = LION_ROUTE[L.i], dx = tx - L.x, dz = tz - L.z, dd = Math.hypot(dx, dz);
+    if (dd < .3) { L.i++; if (L.i === 3 || L.i === 5) { L.pause = 6; L.danced++; } if (L.i >= LION_ROUTE.length) { L.on = false; L.g.visible = false; return; } }
+    else { const v = Math.min(dd, 1.7 * dt); L.x += dx / dd * v; L.z += dz / dd * v; L.ry = dampAngle(L.ry, Math.atan2(dx, dz), 3, dt); }
+  }
+  L.head.position.y = 1.25 + rear * .9 + Math.abs(Math.sin(t * 5)) * .08; L.head.rotation.x = -rear * .5 + Math.sin(t * 3) * .1; L.head.rotation.z = Math.sin(t * 2.3) * .25;
+  L.jaw.position.y = -.36 - Math.max(0, Math.sin(t * 7)) * .1; L.body.rotation.z = Math.sin(t * 4) * .06;
+  L.legs.forEach((l, i) => { l.position.y = .4 + Math.max(0, Math.sin(t * 8 + i * 1.6)) * .15 + (i < 2 ? rear * .2 : 0); });
+  L.g.position.set(L.x, groundY(L.x, L.z), L.z); L.g.rotation.y = L.ry;
+  if (!L.met && d < 6) { L.met = true; Family.list.forEach((f, i) => { if (f) setTimeout(() => { if (f) say(f, pick(['Múa lân kìa!', 'Ôi con lân đẹp quá!', 'Tùng tùng cắc!'])); }, 400 + i * 700); }); if (surStamp('lan')) caption('🦁 Đoàn lân chồm lên chào bạn. Đầu năm gặp lân là năm ấy may!', 5500); }
+}
+
+/* ----- Mưa bóng mây rồi cầu vồng (ban ngày) ----- */
+function buildRain() {
+  const g = new THREE.BoxGeometry(.015, .55, .015), m = new THREE.MeshBasicMaterial({ color: '#cfe0ef', transparent: true, opacity: .55, depthWrite: false });
+  const im = new THREE.InstancedMesh(g, m, 500); im.frustumCulled = false; im.visible = false; scene.add(im);
+  SUR2.rain = { im, on: 0, drops: Array.from({ length: 500 }, () => ({ x: 0, y: -99, z: 0, v: rand(13, 18) })), src: null, gain: null };
+  const bow = new THREE.Group(); ['#ff4b4b', '#ff9b3d', '#ffe14a', '#5fd15a', '#4aa8ff', '#4b5bff', '#a45bff'].forEach((c, i) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(130 - i * 2.3, 1.2, 6, 80, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false })); bow.add(arc);
+  }); bow.visible = false; scene.add(bow); SUR2.bow = { g: bow, t: -1 };
+}
+function startRain() {
+  const R = SUR2.rain; R.on = 26; R.im.visible = true; const P = Player; R.drops.forEach(d => { d.x = P.x + rand(-16, 16); d.z = P.z + rand(-16, 16); d.y = P.y + rand(0, 14); });
+  if (Snd.ctx) { const c = Snd.ctx, n = Snd.noiseSrc(true), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = .4; g.gain.value = 0; g.gain.setTargetAtTime(.07, c.currentTime, 1.5); n.connect(f); f.connect(g); g.connect(Snd.master); R.src = n; R.gain = g; }
+  toast('🌦️ Trời đổ mưa bóng mây. Nắng vẫn còn mà mưa lất phất…', 4500);
+  Family.list.forEach((f, i) => { if (f) setTimeout(() => { if (f) say(f, pick(['Mưa bóng mây kìa!', 'Mưa mà vẫn nắng, lạ ghê!', 'Nhanh tạnh thôi mà.'])); }, 1200 + i * 900); });
+}
+function updateRain(dt, t, night) {
+  const R = SUR2.rain; if (!R) return;
+  SUR2.rainT -= dt; if (!R.on && SUR2.rainT <= 0) { SUR2.rainT = rand(420, 780); if (night < .3 && Math.random() < .6) startRain(); }
+  if (R.on > 0) {
+    R.on -= dt; const P = Player, M = new THREE.Matrix4();
+    R.drops.forEach((d, i) => { d.y -= d.v * dt; if (d.y < groundY(d.x, d.z)) { d.x = P.x + rand(-16, 16); d.z = P.z + rand(-16, 16); d.y = P.y + rand(10, 15); } M.makeTranslation(d.x, d.y, d.z); R.im.setMatrixAt(i, M); });
+    R.im.instanceMatrix.needsUpdate = true; R.im.material.opacity = Math.min(.55, R.on / 4 * .55);
+    if (R.on <= 0) { R.im.visible = false; if (R.gain) { R.gain.gain.setTargetAtTime(0, Snd.ctx.currentTime, .8); const s = R.src; setTimeout(() => { try { s.stop(); } catch (e) { /* đã dừng */ } }, 4000); R.src = null; } startBow(); }
+  }
+  const B = SUR2.bow; if (B.t >= 0) {
+    B.t += dt; const a = B.t < 4 ? B.t / 4 : B.t > 55 ? Math.max(0, (60 - B.t) / 5) : 1; B.g.children.forEach(m => { m.material.opacity = a * .3; });
+    if (B.t > 60) { B.t = -1; B.g.visible = false; }
+  }
+}
+function startBow() {
+  const B = SUR2.bow, yaw = Cam.yaw + Math.PI, P = Player; B.g.position.set(P.x + Math.sin(yaw) * 260, -25, P.z + Math.cos(yaw) * 260); B.g.rotation.set(0, yaw + Math.PI, 0);
+  B.g.visible = true; B.t = 0; setTimeout(() => { sfxSparkle(.07); if (surStamp('cauvong')) toast('🌈 Mưa tạnh rồi. Một chiếc cầu vồng vắt ngang trời!', 6000); else toast('🌈 Cầu vồng lại hiện lên sau mưa.', 3500); }, 2500);
+}
+
+/* ----- Chú tiểu trốn tìm ----- */
+const HIDE_SPOTS = [[-21.5, 17.5, 'phía tháp chuông'], [19, 27, 'phía cây bồ đề'], [-25, -6, 'phía hồ sen'], [21, 3, 'phía vườn hoa'], [-11, 37, 'gần cổng tam quan'], [10.5, 37.5, 'gần cổng tam quan']];
+function buildHider() {
+  const H = SUR2.hider = makeNpc({ robe: '#a87a50', robeD: '#8a6040', collar: '#c8a27a', belt: '#8a6040', skin: '#f2cca6', hair: '#2a1d17', hairStyle: 'tuft', pants: '#6a4a30' }, 0, -999, 0, .62);
+  Object.assign(H, { st: 'off', t: 0, spot: null, gigT: 0, cd: 0 }); H.C.group.visible = false;
+}
+function updateHider(dt, t) {
+  const H = SUR2.hider; if (!H) return; const P = Player;
+  SUR2.hideT -= dt;
+  const inYard = P.z > -10 && P.z < 42 && Math.abs(P.x) < 26;
+  if (H.st === 'off') { if (SUR2.hideT <= 0 && !Game.busy && inYard && U.uNight.value < .5) { const a = Math.atan2(P.vx || 0, P.vz || 1) + 2.2; H.x = P.x + Math.sin(a) * 2.2; H.z = P.z + Math.cos(a) * 2.2; H.y = groundY(H.x, H.z); H.C.group.visible = true; H.st = 'ask'; H.t = 4.5; H.pose = 'idle'; say(H, pick(['Chơi trốn tìm với em không? Em trốn nhé!', 'Ê, chơi trốn tìm đi! Đếm đến mười rồi tìm em nha!'])); sfxGiggle(); } else { H.C.group.visible = false; return; } }
+  else if (H.st === 'ask') { H.t -= dt; H.ry = Math.atan2(P.x - H.x, P.z - H.z); if (H.t <= 0) { const far = HIDE_SPOTS.filter(s => Math.hypot(s[0] - P.x, s[1] - P.z) > 12); H.spot = pick(far.length ? far : HIDE_SPOTS); H.x = H.spot[0]; H.z = H.spot[1]; H.y = groundY(H.x, H.z); H.pose = 'sit'; H.st = 'hide'; H.t = 150; H.gigT = 12; caption('Chú tiểu chạy biến mất. Một, hai, ba… mười! Đi tìm thôi!', 4500); } }
+  else if (H.st === 'hide') {
+    H.t -= dt; H.gigT -= dt; H.ry = Math.atan2(P.x - H.x, P.z - H.z) + Math.PI; // quay lưng lại, tưởng không ai thấy
+    if (H.gigT <= 0) { H.gigT = 16; const d = Math.hypot(P.x - H.x, P.z - H.z); if (d < 30) sfxGiggle(.1 + .15 * (1 - d / 30)); toast(`Có tiếng cười khúc khích ${H.spot[2]}…`, 3000); }
+    if (Math.hypot(P.x - H.x, P.z - H.z) < 2 && !Game.busy) { H.st = 'found'; H.t = 5; H.pose = 'idle'; H.ry = Math.atan2(P.x - H.x, P.z - H.z); sfxGiggle(.25); say(H, pick(['Á, bị tìm ra rồi! Giỏi ghê!', 'Hì hì, sao biết em ở đây hay vậy?'])); if (surStamp('tromtim')) setTimeout(() => toast('🙈 Chú tiểu tặng bạn một hạt bồ đề nhỏ làm phần thưởng.', 4500), 1500); SUR2.hideT = rand(360, 600); }
+    else if (H.t <= 0) { H.st = 'found'; H.t = 4; H.pose = 'idle'; say(H, 'Hết giờ rồi, em thắng nha! Lần sau chơi tiếp!'); SUR2.hideT = rand(240, 420); }
+  } else if (H.st === 'found') { H.t -= dt; H.C.group.position.y; if (H.t <= 0) { H.st = 'off'; H.C.group.visible = false; H.z = -999; } }
+  if (H.C.group.visible) placeNpc(H, dt, t, 0);
+}
+
+/* ----- Thả diều sáo ngoài đồng lúa ----- */
+const KITE_SPOT = { x: 13.5, z: 57 };
+function buildKite() {
+  const sh = new THREE.Shape(); sh.moveTo(0, .9); sh.lineTo(.55, .1); sh.lineTo(0, -.75); sh.lineTo(-.55, .1); sh.lineTo(0, .9);
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: '#e04a2a', side: THREE.DoubleSide })); g.add(m);
+  const st = new THREE.Mesh(new THREE.BoxGeometry(.04, 1.65, .04), lamb('#6b4a2e')); st.position.z = .02; g.add(st);
+  const cr = new THREE.Mesh(new THREE.BoxGeometry(1.1, .04, .04), lamb('#6b4a2e')); cr.position.set(0, .1, .02); g.add(cr);
+  const tail = [], tm = new THREE.MeshBasicMaterial({ color: '#f2c35b', side: THREE.DoubleSide }); for (let i = 0; i < 8; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(.28, .12), tm); scene.add(b); b.visible = false; tail.push(b); }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 24), 3));
+  const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: '#f3ead6' })); line.frustumCulled = false; scene.add(line); line.visible = false;
+  g.visible = false; g.scale.setScalar(1.6); scene.add(g); SUR2.kite = { g, tail, line, on: false, h: 0, hT: 12, osc: null, trail: [] };
+}
+function kiteSound(on) {
+  const K = SUR2.kite, c = Snd.ctx; if (!c) return;
+  if (on && !K.osc) { // sáo diều: hai ống sáo trầm ngân, gió làm cao độ chao nhẹ
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.05, c.currentTime, 1.5); g.connect(Snd.master); const w = c.createGain(); w.gain.value = .4; g.connect(w); w.connect(Snd.rev);
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = .35; lg.gain.value = 9; lfo.connect(lg);
+    const amp = c.createOscillator(), ag = c.createGain(); amp.frequency.value = .21; ag.gain.value = .02; amp.connect(ag); ag.connect(g.gain);
+    const os = [330, 495, 660].map((f, i) => { const o = c.createOscillator(), og = c.createGain(); o.frequency.value = f; og.gain.value = [1, .55, .25][i]; lg.connect(o.frequency); o.connect(og); og.connect(g); o.start(); return o; });
+    lfo.start(); amp.start(); K.osc = { g, all: [...os, lfo, amp] };
+  } else if (!on && K.osc) { const o = K.osc; K.osc = null; o.g.gain.setTargetAtTime(0, c.currentTime, .4); setTimeout(() => o.all.forEach(x => { try { x.stop(); } catch (e) { /* đã dừng */ } }), 2500); }
+}
+async function actKite() {
+  beginActivity(); const id = Game.actId, P = Player, K = SUR2.kite;
+  await walkTo(KITE_SPOT.x, KITE_SPOT.z, 3); if (id !== Game.actId) return;
+  P.x = KITE_SPOT.x; P.z = KITE_SPOT.z; P.vx = P.vz = 0; faceTo(KITE_SPOT.x + 10, KITE_SPOT.z + 14);
+  K.on = true; K.h = 1; K.hT = 12; K.g.visible = K.line.visible = true; K.tail.forEach(b => { b.visible = true; }); K.trail = [];
+  P.pose = 'strike'; Game.famPose = 'idle';
+  caption('Bạn chạy ngược gió, thả dây… con diều cất cánh!', 3500); kiteSound(true);
+  openSheet(`<h2 class="sheet-title">Thả diều sáo</h2><p class="praise" id="kiteTxt">Gió đồng thổi lồng lộng, tiếng sáo diều vi vu trên đầu.</p>
+    <div class="row"><button class="btn" id="kUp">Thả thêm dây</button><button class="btn" id="kDown">Thu bớt dây</button><button class="btn main" id="doneBtn">Cuộn diều về</button></div>`);
+  $('#kUp').onclick = () => { K.hT = Math.min(32, K.hT + 6); $('#kiteTxt').textContent = pick(['Diều vút lên cao, nhỏ dần giữa trời xanh.', 'Dây căng tay, diều lượn như cánh chim.', 'Cao quá rồi! Tiếng sáo nghe xa xăm.']); if (K.hT >= 30) surStamp('dieu'); };
+  $('#kDown').onclick = () => { K.hT = Math.max(6, K.hT - 6); $('#kiteTxt').textContent = 'Diều hạ thấp, tiếng sáo rõ hơn.'; };
+  $('#doneBtn').onclick = endActivity;
+  setTimeout(() => { if (id === Game.actId) surStamp('dieu'); }, 20000);
+}
+function updateKite(dt, t) {
+  const K = SUR2.kite; if (!K || !K.on) return; const P = Player;
+  K.h = damp(K.h, K.hT, .6, dt); const kx = P.x + 6 + K.h * .35 + Math.sin(t * .7) * 2, ky = P.y + 2 + K.h + Math.sin(t * 1.3) * .8, kz = P.z + 8 + K.h * .45 + Math.cos(t * .5) * 1.5;
+  K.g.position.set(kx, ky, kz); K.g.lookAt(P.x, P.y + 1.5, P.z); K.g.rotateZ(Math.sin(t * 2.1) * .35);
+  K.trail.unshift([kx, ky - .9, kz]); if (K.trail.length > 40) K.trail.length = 40;
+  K.tail.forEach((b, i) => { const p = K.trail[Math.min(K.trail.length - 1, i * 4 + 2)] || [kx, ky, kz]; b.position.set(p[0], p[1] - i * .25, p[2]); b.lookAt(camera.position); });
+  const a = K.line.geometry.attributes.position, hx = P.x + .3, hy = P.y + 1.5, hz = P.z + .3;
+  for (let i = 0; i < 24; i++) { const k = i / 23, sag = Math.sin(k * Math.PI) * K.h * .12; a.setXYZ(i, lerp(hx, kx, k), lerp(hy, ky, k) - sag, lerp(hz, kz, k)); }
+  a.needsUpdate = true; P.strikeA = -.6 + Math.sin(t * 2) * .08;
+  if (Game.busy) Cam.focus = { x: P.x + (kx - P.x) * .42, y: P.y + 1 + (ky - P.y) * .5, z: P.z + (kz - P.z) * .42, yaw: Math.atan2(P.x - kx, P.z - kz) + .35, pitch: .06, dist: 7 + K.h * .3 }; // nhìn từ sau lưng lên con diều
+}
+function kiteStop() { const K = SUR2.kite; if (!K || !K.on) return; K.on = false; K.g.visible = K.line.visible = false; K.tail.forEach(b => { b.visible = false; }); kiteSound(false); }
+
+/* ----- Ném đồng xu vào bát đá giữa ao phóng sinh ----- */
+const COIN_SPOT = { x: POND2.x - POND2.r - 1.3, z: POND2.z }, BOWL = { x: POND2.x, z: POND2.z, y: 1.05 };
+const COIN_LUCK = ['Keng! Đồng xu nằm gọn trong bát. Năm nay việc gì cũng tròn trịa như thế.', 'Trúng rồi! Lộc nhỏ vào nhà, niềm vui to ra cửa.', 'Đồng xu xoay ba vòng rồi nằm yên trong bát. Điềm bình an!', 'Keng một tiếng trong veo. Mong ước của bạn đã được ao sen ghi nhận.', 'Trúng bát! Cá chép cũng quẫy đuôi chúc mừng.'];
+function buildCoinBowl() {
+  const b = new Batch(); cyl(b, BOWL.x, 0, BOWL.z, .28, .38, BOWL.y - .12, 10, '#8f8a7d'); b.add(new THREE.SphereGeometry(.42, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#9c9688', TRS(BOWL.x, BOWL.y + .2, BOWL.z), { smooth: true, jit: 0 });
+  const m = new THREE.Mesh(b.geometry(), chibiMat()); m.material = World.seerMat || chibiMat(); m.castShadow = true; scene.add(m);
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .015, 14), new THREE.MeshStandardMaterial({ color: '#e0b040', metalness: .7, roughness: .3 })); c.visible = false; scene.add(c); SUR2.coin = c;
+}
+async function actCoin() {
+  beginActivity(); const id = Game.actId, P = Player;
+  await walkTo(COIN_SPOT.x, COIN_SPOT.z, 3); if (id !== Game.actId) return;
+  P.x = COIN_SPOT.x; P.z = COIN_SPOT.z; P.vx = P.vz = 0; faceTo(BOWL.x, BOWL.z); Game.famBack = 2;
+  focusOn(BOWL.x - 3.2, 1, BOWL.z, -Math.PI / 2 - .9, .32, 6.5);
+  let left = 3, hits = 0, phase = 'aim', p = 0, pause = 0;
+  Rhythm.start({
+    top: 'Đồng xu thứ 1 trong 3', coreText: 'Xu', coreClass: 'chuong', hint: 'Chạm khi vòng vàng khớp vòng sáng giữa',
+    onTap() {
+      if (phase !== 'aim') return; const scale = lerp(1, .26, p), diff = Math.abs(scale - .5), hit = diff < .09; Rhythm.hitCore(); Rhythm.setRing(.5, 0);
+      Rhythm.judge(hit ? 'Trúng bát!' : diff < .2 ? 'Suýt nữa!' : 'Rơi xuống ao'); P.strikeA = -.5; left--; phase = 'fly'; pause = 2.2; if (hit) hits++;
+      const c = SUR2.coin, sx = P.x + .4, sy = P.y + 1.4, sz = P.z, tx = hit ? BOWL.x : BOWL.x + rand(-2.5, 2.5), tz = hit ? BOWL.z : BOWL.z + (Math.random() < .5 ? -1 : 1) * rand(1, 2.6), ty = hit ? BOWL.y + .16 : .05;
+      c.visible = true; tween(.9, k => { c.position.set(lerp(sx, tx, k), lerp(sy, ty, k) + Math.sin(k * Math.PI) * 1.6, lerp(sz, tz, k)); c.rotation.set(k * 20, 0, k * 9); })
+        .then(() => { if (hit) { Snd.click(.3, 3600); setTimeout(() => Snd.click(.15, 4200), 120); sfxSparkle(.06); vibrate(30); } else { Snd.splash?.(.25); c.visible = false; } if (id === Game.actId) caption(hit ? pick(COIN_LUCK) : pick(['Tõm! Đồng xu chìm xuống, cá chép bơi lại xem.', 'Lệch một chút thôi. Thử lại nào!', 'Rơi xuống ao rồi, coi như gửi lộc cho cá.']), 2600); });
+    },
+    onUpdate(dt) {
+      if (phase === 'aim') { p += dt / 1.5; if (p >= 1) p = 0; Rhythm.setRing(lerp(1, .26, p), clamp(p * 6, 0, 1)); P.strikeA = .15 + p * .3; }
+      else { pause -= dt; P.strikeA = damp(P.strikeA, 0, 6, dt); if (pause <= 0) { SUR2.coin.visible = false; if (left > 0) { phase = 'aim'; p = 0; $('#rTop').textContent = `Đồng xu thứ ${4 - left} trong 3`; } else { phase = 'done'; Rhythm.stop(); Game.update = null; finishCoin(hits); } } }
+    },
+  });
+  Game.update = dt => Rhythm.onUpdate?.(dt);
+}
+function finishCoin(hits) {
+  const S = surData(); S.coins = (S.coins | 0) + hits; Store.save();
+  openSheet(`<h2 class="sheet-title">${hits ? `Trúng ${hits}/3 đồng xu` : 'Chưa trúng đồng nào'}</h2><p class="praise">${hits === 3 ? 'Cả ba đồng đều nằm gọn trong bát. Hiếm lắm đấy!' : hits ? 'Bát đá đã nhận lộc của bạn.' : 'Không sao, cá chép đã nhận lộc thay rồi.'}</p><p class="small" style="text-align:center">Tổng số xu đã trúng: ${S.coins} · chỉ là trò vui</p>${resultButtons('againBtn', 'Ném lần nữa')}`);
+  $('#doneBtn').onclick = endActivity; $('#againBtn').onclick = () => { endActivity(); actCoin(); };
+  if (hits) setTimeout(() => surStamp('xu'), 600);
+}
+
+/* ----- Dựng và cập nhật đợt 2 ----- */
+function buildSurprises2() {
+  buildBirds(); buildLion(); buildRain(); buildHider(); buildKite(); buildCoinBowl(); Col.circle(BOWL.x, BOWL.z, .5);
+  const aura = SUR2.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('255,220,140'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 })); aura.visible = false; scene.add(aura);
+}
+function updateSurprises2(dt, t) {
+  if (!Game.started || !SUR2.lion) return;
+  if (!SUR2.started) { SUR2.started = true; checkSpecialDays(); }
+  if (XK.active) return; const night = U.uNight.value;
+  updateBirds(dt, t, night); updateLion(dt, t); updateRain(dt, t, night); updateHider(dt, t); updateKite(dt, t); updateTravel(dt); updateMed(dt, t);
+}
+
 /* ===== KHỞI ĐỘNG: tải Three.js, dựng cảnh, vòng lặp chính ===== */
 function buildZones() {
   Game.zones = [
@@ -6067,6 +6400,8 @@ function buildZones() {
     { id: 'thay', label: 'Hỏi chuyện Thầy', act: 'Thưa chuyện Thầy', x: -6.6, z: 27, r: 2.8, my: 3.7, ring: 1.1, rx: -6.25, rz: 27, fn: actMonk },
     { id: 'ongdo', label: 'Xin chữ', act: 'Xin chữ ông đồ', x: OD.x - 1.7, z: OD.z - .9, r: 2.6, my: 3.4, ring: 1, rx: OD.spot.x, rz: OD.spot.z, fn: actOngDo },
     { id: 'dilac', label: 'Phật Di Lặc', act: 'Xoa bụng Di Lặc', x: DILAC_SPOT.x - .6, z: DILAC_SPOT.z, r: 3, my: 3.4, ring: 1, rx: DILAC_SPOT.x, rz: DILAC_SPOT.z, fn: actDiLac },
+    { id: 'kite', label: 'Thả diều', act: 'Thả diều sáo', x: KITE_SPOT.x, z: KITE_SPOT.z, r: 2.8, my: 3.2, ring: 1, out: true, fn: actKite },
+    { id: 'coin', label: 'Bát đá', act: 'Ném đồng xu cầu may', x: COIN_SPOT.x, z: COIN_SPOT.z, r: 2.4, my: 3, ring: 1, fn: actCoin },
   ];
   Game.zones.forEach(makeMarker); buildZoneRings(Game.zones);
   makeMarker(TALK_ZONE); Game.zones.push(TALK_ZONE); // vùng trò chuyện đi theo khách gần nhất
@@ -6109,7 +6444,7 @@ function loop(now) {
     updateSkyLanterns(dt, Game.t);
     updateFamily(dt, Game.t); updateMonks(dt, Game.t); updateKoi(dt, Game.t);
   }
-  updateBellVisual(dt, Game.t); updateSurprises(dt, Game.t);
+  updateBellVisual(dt, Game.t); updateSurprises(dt, Game.t); updateSurprises2(dt, Game.t);
   Net.update(dt, Game.t);
   updateAudioMix(dt); updateHairBits(dt);
   if (World.smokeBoost.value > 0) World.smokeBoost.value = Math.max(0, World.smokeBoost.value - dt / 16);
@@ -6135,7 +6470,7 @@ function prepare() {
       catch (e2) { e2.netFail = true; throw e2; }
     }
     await new Promise(r => setTimeout(r, 0)); // nhường cho màn chào vẽ trước
-    await initRenderer(); buildWorld(); initGuestScratch(); buildZones(); buildPlayer(); buildGuests(); buildFamily(); buildMonks(); buildPhotographer(); buildSeer(); buildCats(); buildSurprises(); restorePlayerOfferings();
+    await initRenderer(); buildWorld(); initGuestScratch(); buildZones(); buildPlayer(); buildGuests(); buildFamily(); buildMonks(); buildPhotographer(); buildSeer(); buildCats(); buildSurprises(); buildSurprises2(); restorePlayerOfferings();
     bindInput(); bindPages();
     renderCounter(); setInterval(renderCounter, 60000); setInterval(renderClock, 15000);
     updateCamera(.016, 0); try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
@@ -6175,7 +6510,7 @@ addEventListener('focusout', () => setTimeout(() => window.scrollTo(0, 0), 60));
 // Âm thanh bị hệ thống ngắt (cuộc gọi, chuyển ứng dụng) thì lần chạm sau bật lại
 for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (Snd.ctx && Snd.ctx.state !== 'running' && !document.hidden) Snd.ctx.resume(); }, { passive: true });
 if (DEBUG) window.__chua = { Player, Game, World, Guests, Store, Cam, Col, Snd, Fx, Rhythm, U, Input, updatePlayer, hasBadWord, groundY, addPlayerRibbon, addPlayerLantern, Net, Family, Monks, xkCommands, xkShout, XK_CMD, chOpen, CH, xkChronicle, actTalk, TALK_ZONE, PERSONAS, guestPersona, actCourt, actTea, actCook, actRival, actGossip, actSweep, xkFinale, xkAdd, updateXK, enterPalace, actWell, Palace, PAL, PAL_PLACES, actPortal, xkReveal, xkWake, XK, XK_ROLES, actSeer, SEER, goPlace, PLACES, updateSky, actSeat, actBench, Seats, BENCHES, renderClock, Cats, Koi, actRelease, actQuanAm, actCat, buildPlayer, actPhoto, askOrdain, doOrdain, doDisrobe, HairBits, STUDIO, drawPhoto, get renderer() { return renderer; } };
-if (DEBUG) Object.assign(window.__chua, { SUR, surData, surStamp, surStar, surPetals, surRipple, surBellTick, actOngDo, actDiLac, OD, DILAC_SPOT, drawCalligraphy });
+if (DEBUG) Object.assign(window.__chua, { SUR2, solar2Lunar, startLion, startRain, startBow, actKite, actCoin, checkSpecialDays, SUR, surData, surStamp, surStar, surPetals, surRipple, surBellTick, actOngDo, actDiLac, OD, DILAC_SPOT, drawCalligraphy });
 prepare();
 </script>
 </body>
