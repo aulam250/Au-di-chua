@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -18,6 +19,10 @@ const RATE_PER_SEC = 20, RATE_BURST = 40, MAX_STRIKES = 200;
 const MAX_BUFFERED = 1024 * 1024;
 
 const INDEX = fs.readFileSync(path.join(__dirname, 'index.html'));
+const INDEX_GZIP = zlib.gzipSync(INDEX, { level: 9 });
+const INDEX_BR = typeof zlib.brotliCompressSync === 'function' ? zlib.brotliCompressSync(INDEX) : null;
+const ETAG = '"' + crypto.createHash('md5').update(INDEX).digest('hex') + '"';
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -32,8 +37,29 @@ const server = http.createServer((req, res) => {
   if (url === '/favicon.ico') { res.writeHead(204); res.end(); return; }
   if (url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('ok'); return; }
   if (url === '/' || url === '/index.html') {
-    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Length': INDEX.length });
-    res.end(req.method === 'HEAD' ? undefined : INDEX);
+    if (req.headers['if-none-match'] === ETAG) {
+      res.writeHead(304, { 'ETag': ETAG, 'Cache-Control': 'public, max-age=0, must-revalidate' });
+      res.end();
+      return;
+    }
+    const ae = req.headers['accept-encoding'] || '';
+    let body = INDEX, enc = null;
+    if (INDEX_BR && ae.includes('br')) {
+      body = INDEX_BR; enc = 'br';
+    } else if (ae.includes('gzip')) {
+      body = INDEX_GZIP; enc = 'gzip';
+    }
+    const headers = {
+      ...SECURITY_HEADERS,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'ETag': ETAG,
+      'Vary': 'Accept-Encoding',
+      'Content-Length': body.length,
+    };
+    if (enc) headers['Content-Encoding'] = enc;
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : body);
     return;
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Không tìm thấy');
@@ -50,23 +76,29 @@ function findRoom() {
   rooms.add(r);
   return r;
 }
+
+const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
+const count = v => (Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : 0);
+const RE_CTRL = /[\p{C}]/gu;
+const RE_TMOOD = /[\p{Cc}\p{Co}\p{Cn}‪-‮⁦-⁩]/gu;
+const RE_SPACES = /\s+/g;
+
 // Chỉ giữ đúng các trường cho phép, kẹp giá trị; dữ liệu sai thì bỏ
 function cleanPresence(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
   if (typeof m.x !== 'number' || typeof m.z !== 'number' || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return null;
-  const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const count = v => (Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : 0);
   return {
-    n: (typeof m.n === 'string' ? m.n : '').replace(/[\p{C}]/gu, '').trim().slice(0, 18),
-    x: Math.round(clampN(m.x, -27.3, 27.3) * 100) / 100,
-    z: Math.round(clampN(m.z, -91.3, 46) * 100) / 100,
+    n: (typeof m.n === 'string' ? m.n : '').replace(RE_CTRL, '').trim().slice(0, 18),
+    x: Math.round(clampN(m.x, -104, 104) * 100) / 100,
+    z: Math.round(clampN(m.z, -238, 236) * 100) / 100,
     r: typeof m.r === 'number' && Number.isFinite(m.r) ? Math.round(clampN(m.r, -100, 100) * 100) / 100 : 0,
     p: m.p === 2 || m.p === 3 || m.p === 5 ? m.p : 0,
     i: count(m.i),
     b: count(m.b),
-    m: Array.from((typeof m.m === 'string' ? m.m : '').replace(/[\p{Cc}\p{Co}\p{Cn}\u202A-\u202E\u2066-\u2069]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 40).join(''), // tâm trạng
+    m: Array.from((typeof m.m === 'string' ? m.m : '').replace(RE_TMOOD, '').replace(RE_SPACES, ' ').trim()).slice(0, 40).join(''), // tâm trạng
   };
 }
+
 function clientIp(req) {
   if (TRUST_PROXY) { const f = req.headers['x-forwarded-for']; if (typeof f === 'string' && f) return f.split(',')[0].trim(); }
   return req.socket.remoteAddress || '?';
@@ -146,6 +178,6 @@ setInterval(() => {
   }
 }, 30000);
 
-server.listen(PORT, () => console.log(`Cả nhà Lên Chùa đang chạy ở cổng ${PORT}`));
+server.listen(PORT, () => console.log());
 const shutdown = () => { for (const c of wss.clients) c.close(1001); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);

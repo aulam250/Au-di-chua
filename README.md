@@ -6,6 +6,11 @@ Game web 3D. Trên máy chủ này, ai mở link cũng thấy người chơi kh�
 
 Game dựng bằng three.js 0.187 (giấy phép MIT) với `WebGPURenderer` và vật liệu viết bằng TSL. Trình duyệt có WebGPU thì chạy WebGPU, chưa có thì tự lùi về WebGL 2. Thêm `?webgl` vào cuối link để ép WebGL 2 khi cần thử. Mọi hình, hoạ tiết và âm thanh đều dựng bằng công thức ngay trong `index.html`, không tải tệp ảnh, mô hình hay nhạc nào.
 
+- Ánh sáng: nắng theo giờ Việt Nam, ánh sáng môi trường lấy từ bầu trời, bóng đổ ba lớp, bóng khe, quầng nắng, nhoè khi chạy nhanh.
+- Cảnh: lá và cỏ dựng từng chiếc, nước soi bóng, núi, phố dốc ra biển trước cổng chùa (menu "Đi tới", mục "Phố dốc ra biển").
+- Game tự chọn mức đồ hoạ và tự hạ dần khi máy chạy dưới 27 khung hình/giây. Ép mức bằng `?dohoa=thap`, `?dohoa=vua` hoặc `?dohoa=cao`.
+- Xem thử một giờ bất kỳ: `?gio=16.4` (chiều vàng), `?gio=20.5` (đêm).
+
 ## Chạy thử trên máy
 
 Cần Node.js 18 trở lên.
